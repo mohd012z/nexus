@@ -54,7 +54,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_ifxhelper_nexus_NativeEngine_load(JNI
         check(llama_model_has_decoder(model.get())&&!llama_model_has_encoder(model.get()),"UNSUPPORTED_MODEL");
         check(llama_model_chat_template(model.get(),nullptr)!=nullptr,"TEMPLATE_MISSING");
         templates=common_chat_templates_init(model.get(),"");check(bool(templates)&&common_chat_templates_was_explicit(templates.get()),"TEMPLATE_UNSUPPORTED");
-        auto cp=llama_context_default_params();cp.n_ctx=context;cp.n_batch=128;cp.n_ubatch=64;cp.n_seq_max=1;cp.n_threads=threads;cp.n_threads_batch=threads;cp.abort_callback=aborted;cp.abort_callback_data=nullptr;
+        auto cp=llama_context_default_params();cp.n_ctx=context;cp.n_batch=256;cp.n_ubatch=128;cp.n_seq_max=1;cp.n_threads=std::min(4,int(threads));cp.n_threads_batch=threads;cp.abort_callback=aborted;cp.abort_callback_data=nullptr;
         ctx.reset(llama_init_from_model(model.get(),cp));check(bool(ctx),"CONTEXT_FAILED");ready();load_progress.store(100);
     }catch(...){unload();raise(env,aborted(nullptr)?"CANCELLED_OR_TIMEOUT":"MODEL_OR_CONTEXT_FAILED");}
 }
@@ -82,7 +82,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_com_ifxhelper_nexus_NativeEngine_ge
         cached.resize(reuse);
         std::unique_ptr<llama_batch_ext,decltype(&llama_batch_ext_free)> batch(llama_batch_ext_init(ctx.get()),llama_batch_ext_free);check(bool(batch),"BATCH_FAILED");
         auto decode=[&](const llama_token* data,int n,int pos,bool last){ready();llama_batch_ext_clear(batch.get());for(int i=0;i<n;++i){int idx=llama_batch_ext_add_token(batch.get(),0,data[i]);llama_pos p=pos+i;check(idx>=0&&llama_batch_ext_set_pos(batch.get(),idx,&p)&&llama_batch_ext_set_output_logits(batch.get(),idx,last&&i==n-1),"BATCH_FAILED");}check(llama_process(ctx.get(),LLAMA_PROCESS_TYPE_DECODE,batch.get())==0,"DECODE_FAILED");ready();};
-        for(int pos=static_cast<int>(reuse);pos<int(tokens.size());){int n=std::min(64,int(tokens.size())-pos);decode(tokens.data()+pos,n,pos,pos+n==int(tokens.size()));pos+=n;}
+        for(int pos=static_cast<int>(reuse);pos<int(tokens.size());){int n=std::min(128,int(tokens.size())-pos);decode(tokens.data()+pos,n,pos,pos+n==int(tokens.size()));pos+=n;}
         if(eligible)cached=tokens;
         std::unique_ptr<llama_sampler,decltype(&llama_sampler_free)> sampler(llama_sampler_init_greedy(),llama_sampler_free);check(bool(sampler),"SAMPLER_FAILED");
         // Greedy baseline is intentionally deterministic; quality must be measured, not assumed.

@@ -9,8 +9,8 @@ android {
         applicationId = "com.ifxhelper.nexus"
         minSdk = 33
         targetSdk = 36
-        versionCode = 1
-        versionName = "8.0.0-staging"
+        versionCode = 2
+        versionName = "8.1.0-staging"
         ndk { abiFilters += "arm64-v8a" }
         externalNativeBuild { cmake { arguments += listOf("-DMSA_KLEIDIAI=${kleidi.get()}", "-DANDROID_STL=c++_shared") } }
     }

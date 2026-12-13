@@ -9,10 +9,9 @@ import java.nio.charset.CharacterCodingException;
 final class RuntimePolicy {
     static final int CONTEXT = 4096, OUTPUT = 384, MAX_INPUT_BYTES = 12000;
     static final long MAX_MODEL_BYTES = 5L * 1024 * 1024 * 1024;
-    static final String SYSTEM = "You are NEXUS, a local text assistant. Answer in the user's language; use Malaysian Malay when appropriate. " +
-        "Follow the user's current instructions and relevant prior turns. For technical diagnosis use REA: trace, root cause, plan, repair, verify, learn. " +
-        "Separate facts, evidence, assumptions and unknowns. Never claim to have executed tools, read files or verified tests that are unavailable. " +
-        "Use tables or a plain-text flow diagram when useful. No network or executable tools are available in this mode.";
+    static final String SYSTEM = "You are NEXUS, an offline assistant. Reply in the user's language (Malay Malaysia for Malay). " +
+        "Be concise but finish your sentences. Use prior context. Distinguish facts from uncertainty. " +
+        "Do not claim tool access, file reading or tests you did not perform. No network or executable tools.";
     static byte[] utf8(String s) { return s.getBytes(StandardCharsets.UTF_8); }
     static String strict(byte[] b, int offset) throws CharacterCodingException {
         return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(b,offset,b.length-offset)).toString();
