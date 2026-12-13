@@ -1,0 +1,92 @@
+name: NEXUS V8 Android staging APK
+on:
+  push:
+    branches: [main]
+    paths: ['MSA_NEXUS_V8_Native_Android_source.zip']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nexus-android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify and extract exact V8 source archive
+        run: |
+          set -euo pipefail
+          echo '4e433d5e646d1ca5ad59d323b615fa64c705cd81ec27a04afb52d728b012cad9  MSA_NEXUS_V8_Native_Android_source.zip' | sha256sum -c -
+          mkdir -p source
+          unzip -q MSA_NEXUS_V8_Native_Android_source.zip -d source
+          test -f source/mobile/android/app/build.gradle.kts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test NEXUS JavaScript and SQLite
+        working-directory: source
+        run: |
+          node --test tests/*.test.js
+          python -m py_compile server.py knowledge.py
+          python -m unittest discover -s tests -p 'test_*.py'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - uses: android-actions/setup-android@v3
+      - name: Provision Android toolchain
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;29.0.13113456' 'cmake;3.31.6'
+      - name: Provision pinned inference source
+        working-directory: source
+        run: |
+          set -euo pipefail
+          mkdir -p mobile/android/third_party/llama.cpp
+          git -C mobile/android/third_party/llama.cpp init
+          git -C mobile/android/third_party/llama.cpp fetch --depth=1 https://github.com/ggml-org/llama.cpp.git a48159cd9903ccaaa585f393ec086a0a921d89b5
+          git -C mobile/android/third_party/llama.cpp checkout --detach FETCH_HEAD
+          test "$(git -C mobile/android/third_party/llama.cpp rev-parse HEAD)" = a48159cd9903ccaaa585f393ec086a0a921d89b5
+      - name: JVM and C++ policy tests
+        working-directory: source/mobile/android
+        run: bash tests/run-host-tests.sh
+      - name: Generate bundled UI
+        working-directory: source
+        run: python3 build_android_assets.py
+      - name: Build standalone NEXUS APK
+        working-directory: source/mobile/android
+        run: gradle :app:assembleDebug --no-daemon -PmsaKleidiAI=OFF
+      - name: Verify APK identity and signature
+        working-directory: source
+        run: |
+          set -euo pipefail
+          apk=mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          test -f "$apk"
+          "$tools/apksigner" verify --verbose "$apk"
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          "$tools/aapt2" dump badging "$apk" > /tmp/nexus-badging.txt
+          grep -F "package: name='com.ifxhelper.nexus'" /tmp/nexus-badging.txt
+          "$tools/aapt2" dump permissions "$apk" > /tmp/nexus-permissions.txt
+          if grep -F 'android.permission.INTERNET' /tmp/nexus-permissions.txt; then exit 1; fi
+          unzip -Z1 "$apk" > /tmp/nexus-files.txt
+          grep -Fx 'lib/arm64-v8a/libmsa_native.so' /tmp/nexus-files.txt
+          grep -Fx 'assets/index.html' /tmp/nexus-files.txt
+          mkdir -p /tmp/nexus-artifact
+          cp "$apk" /tmp/nexus-artifact/NEXUS-arm64-staging.apk
+          cp /tmp/nexus-badging.txt /tmp/nexus-permissions.txt /tmp/nexus-artifact/
+          (cd /tmp/nexus-artifact && sha256sum NEXUS-arm64-staging.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nexus-android-arm64-staging
+          path: /tmp/nexus-artifact/
+          retention-days: 7
+          if-no-files-found: error
