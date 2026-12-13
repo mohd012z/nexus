@@ -1,0 +1,13 @@
+const {test}=require('node:test'),a=require('node:assert/strict'),g=require('../graph');const n=(id,input='1+1',deps=[])=>({id,skill:'calculator',input,deps});const w=(...nodes)=>({format:'nexus.dag.v1',nodes});
+test('topological order',()=>a.deepEqual(g.validate(w(n('b','${a}+1',['a']),n('a'))).map(x=>x.id),['a','b']));
+test('dependency outputs',async()=>a.equal((await g.run(w(n('b','${a}+1',['a']),n('a')))).b.text,'3'));
+test('cycle',()=>a.throws(()=>g.validate(w(n('a','1',['b']),n('b','1',['a']))),/cycle/));
+test('missing dep',()=>a.throws(()=>g.validate(w(n('a','1',['b']))),/Missing/));
+test('duplicate id',()=>a.throws(()=>g.validate(w(n('a'),n('a')))));
+test('unknown skill',()=>a.throws(()=>g.validate(w({...n('a'),skill:'shell'}))));
+test('failure propagation',async()=>{const r=await g.run(w(n('a','1/0'),n('b','1',['a']),n('c')));a.equal(r.a.state,'failed');a.equal(r.b.state,'blocked');a.equal(r.c.state,'done');});
+test('abort',async()=>{const c=new AbortController();c.abort();a.equal((await g.run(w(n('a')),[],{signal:c.signal})).a.state,'cancelled');});
+test('stop after first node',async()=>{const c=new AbortController();const r=await g.run(w(n('a'),n('b','2',['a'])),[],{signal:c.signal,onUpdate:x=>{if(x.a.state==='done')c.abort();}});a.equal(r.b.state,'cancelled');});
+test('reference restrictions',async()=>a.equal((await g.run(w(n('a','${b}'),n('b')))).a.state,'failed'));
+test('agent validation',()=>a.throws(()=>g.agent({id:'x',name:'x',skill:'shell',input:''})));
+test('deadline',async()=>{const r=await g.run(w(n('a'),n('b')),[],{timeoutMs:100,onUpdate:x=>{if(x.a.state==='done'){const t=Date.now()+120;while(Date.now()<t){}}}});a.equal(r.b.state,'timed_out');});

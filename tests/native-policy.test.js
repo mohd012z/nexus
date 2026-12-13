@@ -1,0 +1,10 @@
+const test=require('node:test');const assert=require('node:assert/strict');const {boundedMessages}=require('../native-policy.js');
+const u=text=>({role:'user',text}),a=text=>({role:'assistant',text});
+test('single user message',()=>assert.deepEqual(boundedMessages([u('salam')]),[{role:'user',content:'salam'}]));
+test('alternating multi-turn context retained',()=>assert.deepEqual(boundedMessages([u('Nama saya Ali'),a('Baik Ali'),u('Siapa saya?')]).map(m=>m.role),['user','assistant','user']));
+test('failed response not included as model knowledge',()=>assert.deepEqual(boundedMessages([u('first'),{...a('error'),mode:'native-error'},u('retry')]),[{role:'user',content:'retry'}]));
+test('limit to four completed turns and latest prompt',()=>assert.equal(boundedMessages([...Array.from({length:10},(_,i)=>[u('u'+i),a('a'+i)]).flat(),u('last')]).length,9));
+test('reject oversized multibyte prompt',()=>assert.throws(()=>boundedMessages([u('🙂'.repeat(3001))]),/large/));
+test('history truncates before oversized assistant response',()=>assert.equal(boundedMessages([u('q'),a('x'.repeat(12001)),u('next')]).length,1));
+test('reject missing current user prompt',()=>assert.throws(()=>boundedMessages([a('a')]),/Missing/));
+test('avoid broken role alternation',()=>assert.deepEqual(boundedMessages([u('one'),u('two'),u('three')]).map(m=>m.content),['three']));

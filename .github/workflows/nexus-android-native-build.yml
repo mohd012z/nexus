@@ -1,41 +1,41 @@
-name: NEXUS V8 Android staging APK
+name: NEXUS native Android staging APK
 on:
   push:
     branches: [main]
-    paths: ['MSA_NEXUS_V8_Native_Android_source.zip']
+    paths:
+      - 'mobile/android/**'
+      - '*.js'
+      - 'template.html'
+      - 'build.py'
+      - 'build_android_assets.py'
+      - '.github/workflows/nexus-android-native-build.yml'
+  pull_request:
+    paths:
+      - 'mobile/android/**'
+      - '*.js'
+      - 'template.html'
+      - 'build.py'
+      - 'build_android_assets.py'
+      - '.github/workflows/nexus-android-native-build.yml'
   workflow_dispatch:
+    inputs:
+      kleidiai:
+        description: Experimental KleidiAI build (requires its pinned dependency)
+        type: boolean
+        default: false
 permissions:
   contents: read
-concurrency:
-  group: nexus-android-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    concurrency:
+      group: nexus-android-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Verify and extract exact V8 source archive
-        run: |
-          set -euo pipefail
-          echo '4e433d5e646d1ca5ad59d323b615fa64c705cd81ec27a04afb52d728b012cad9  MSA_NEXUS_V8_Native_Android_source.zip' | sha256sum -c -
-          mkdir -p source
-          unzip -q MSA_NEXUS_V8_Native_Android_source.zip -d source
-          test -f source/mobile/android/app/build.gradle.kts
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Test NEXUS JavaScript and SQLite
-        working-directory: source
-        run: |
-          node --test tests/*.test.js
-          python -m py_compile server.py knowledge.py
-          python -m unittest discover -s tests -p 'test_*.py'
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -47,7 +47,6 @@ jobs:
       - name: Provision Android toolchain
         run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;29.0.13113456' 'cmake;3.31.6'
       - name: Provision pinned inference source
-        working-directory: source
         run: |
           set -euo pipefail
           mkdir -p mobile/android/third_party/llama.cpp
@@ -56,16 +55,20 @@ jobs:
           git -C mobile/android/third_party/llama.cpp checkout --detach FETCH_HEAD
           test "$(git -C mobile/android/third_party/llama.cpp rev-parse HEAD)" = a48159cd9903ccaaa585f393ec086a0a921d89b5
       - name: JVM and C++ policy tests
-        working-directory: source/mobile/android
+        working-directory: mobile/android
         run: bash tests/run-host-tests.sh
       - name: Generate bundled UI
-        working-directory: source
         run: python3 build_android_assets.py
       - name: Build standalone NEXUS APK
-        working-directory: source/mobile/android
-        run: gradle :app:assembleDebug --no-daemon -PmsaKleidiAI=OFF
-      - name: Verify APK identity and signature
-        working-directory: source
+        working-directory: mobile/android
+        env:
+          KLEIDI: ${{ inputs.kleidiai }}
+        run: |
+          set -euo pipefail
+          flag=OFF
+          if [ "$KLEIDI" = true ]; then flag=ON; fi
+          gradle :app:assembleDebug --no-daemon -PmsaKleidiAI="$flag"
+      - name: Verify identity, native library, signature and permissions
         run: |
           set -euo pipefail
           apk=mobile/android/app/build/outputs/apk/debug/app-debug.apk
