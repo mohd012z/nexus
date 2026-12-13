@@ -1,0 +1,26 @@
+/* NEXUS v2: pure, bounded, read-only skills; no eval or network. */
+(function(root){'use strict';
+const words=s=>String(s).toLowerCase().match(/[\p{L}\p{N}]+/gu)||[];
+const stop=new Set('apa yang dan untuk dalam saya aku kau ini itu the a an of is to how what can you boleh macam mana cari search find tentang mengenai'.split(' '));
+const terms=s=>new Set(words(s).filter(w=>w.length>1&&!stop.has(w)));
+const skills=Object.freeze([
+{id:'calculator',name:'Calculator',description:'Arithmetic and percentages'},
+{id:'knowledge',name:'Knowledge search',description:'Search imported text with source references'},
+{id:'planner',name:'Engineering planner',description:'Structured plan and validation checklist'},
+{id:'business',name:'Business sandbox',description:'Read-only sample invoice totals'},
+{id:'assistant',name:'Local model / fallback',description:'General language questions'}]);
+function calculate(s){const tokens=s.match(/(?:\d+(?:\.\d+)?|\.\d+)|[()+*/%\-]/g)||[];if(/\d\s+\d/.test(s)||s.length>250||tokens.length>100||tokens.join('')!==s.replace(/\s/g,''))throw Error('Ungkapan tidak sah.');let i=0;function atom(){const t=tokens[i++];if(t==='('){const n=expr();if(tokens[i++]!==')')throw Error('Kurungan tidak lengkap.');return n;}if(t==='-'||t==='+')return (t==='-'?-1:1)*atom();if(!t||!/^\d*\.?\d+$/.test(t))throw Error('Nombor diperlukan.');return Number(t);}function mul(){let n=atom();while(['*','/','%'].includes(tokens[i])){const op=tokens[i++],b=atom();n=op==='*'?n*b:op==='/'?n/b:n%b;}return n;}function expr(){let n=mul();while(['+','-'].includes(tokens[i])){const op=tokens[i++],b=mul();n=op==='+'?n+b:n-b;}return n;}const n=expr();if(i!==tokens.length||!Number.isFinite(n))throw Error('Pengiraan tidak sah atau bahagi sifar.');return Number(n.toPrecision(12));}
+function search(q,docs){const query=terms(q);if(!query.size)return [];return docs.slice(0,50).flatMap(d=>{if(typeof d.text!=='string')return [];const chunks=d.text.slice(0,200000).match(/[\s\S]{1,900}/g)||[];return chunks.map((body,i)=>{const w=terms(body+' '+d.name);let score=0;for(const term of query)if(w.has(term))score++;return {name:d.name,chunk:i+1,body,score};});}).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,3);}
+function route(input,docs=[]){const q=String(input).trim();if(!q||q.length>4000)throw Error('Masukkan 1–4000 aksara.');const lower=q.toLowerCase();const base={skill:'assistant',text:'Model bahasa belum aktif. Saya boleh mengira, mencari dokumen, menyediakan pelan atau membuat simulasi invois. Aktifkan Local LLM untuk soalan umum.',sources:[],mode:'offline-rule'};
+const simple=lower.replace(/[!?.]+$/g,'').trim();
+if(/^(salam|assalamualaikum|assalamu alaikum|salam sejahtera)$/.test(simple))return {...base,skill:'greeting',text:'Waalaikumussalam! Saya NEXUS. Apa yang boleh saya bantu? (Mod offline: jawapan asas, bukan LLM.)'};
+if(/^(hi|hello|hey|hai|helo|selamat pagi|selamat petang|selamat malam)$/.test(simple))return {...base,skill:'greeting',text:'Hai! Apa yang boleh saya bantu? (Mod offline: jawapan asas, bukan LLM.)'};
+if(/^(terima kasih|thanks|thank you|tq)$/.test(simple))return {...base,skill:'greeting',text:'Sama-sama!'};
+if(/^(\/help|\/bantuan|apa yang boleh anda buat|apa boleh buat)$/.test(simple))return {...base,skill:'help',text:'Mod offline tersedia: /calc 2+2, /search kata kunci, /plan tugas, /invoice 100 8. Soalan umum memerlukan model bahasa sebenar. Buka Models untuk status runtime.'};
+if(/^\s*\/calc\s+/i.test(q)||/^[\d\s().+*/%\-]+$/.test(q)){try{return {...base,skill:'calculator',text:'Hasil: '+calculate(q.replace(/^\/calc\s+/i,''))};}catch(e){return {...base,skill:'calculator',text:e.message};}}
+if(/^\/invoice\b/i.test(q)){const m=q.match(/^\/invoice\s+(\d{1,8}(?:\.\d{1,2})?)\s+(\d{1,3}(?:\.\d{1,2})?)$/i);if(!m||Number(m[2])>100)return {...base,skill:'business',text:'Format: /invoice 100 8 (amaun RM, kadar cukai %). Kadar contoh sahaja.'};const cents=Math.round(Number(m[1])*100), tax=Math.round(cents*Number(m[2])/100);return {...base,skill:'business',text:`SIMULASI SAHAJA\nSubtotal: RM ${(cents/100).toFixed(2)}\nCukai: RM ${(tax/100).toFixed(2)}\nJumlah: RM ${((cents+tax)/100).toFixed(2)}\nTiada transaksi atau invois sebenar dicipta.`};}
+if(/^\/(plan|rancang)\s+/i.test(q)){const task=q.replace(/^\/(plan|rancang)\s+/i,'');return {...base,skill:'planner',text:`Pelan: ${task}\n1. PLAN — tetapkan skop, risiko dan kriteria penerimaan.\n2. IMPLEMENT — pecahkan kepada modul kecil; asingkan staging.\n3. VERIFY — ujian unit, integrasi, regresi dan semakan manual.\n4. REPORT — rekod bukti, keputusan, isu dan rollback.\nIni template perancangan, bukan hasil kerja yang sudah dilaksanakan.`};}
+const explicit=/^\/(search|cari)\b/i.test(q);const hits=search(q.replace(/^\/(search|cari)\s*/i,''),docs);if(explicit||hits.length&&/\b(dokumen|document|manual|fail|file|sumber)\b/.test(lower)){return {...base,skill:'knowledge',text:hits.length?hits.map(h=>`[${h.name} · petikan ${h.chunk}]\n${h.body}`).join('\n\n'):'Tiada petikan sepadan. Import fail teks atau cuba kata kunci lain.',sources:hits.map(h=>`${h.name} #${h.chunk}`)};}return base;}
+function serverOrigin(origin){return origin==='http://127.0.0.1:8765';}
+const api={skills,calculate,search,route,serverOrigin};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.Nexus=api;
+})(globalThis);

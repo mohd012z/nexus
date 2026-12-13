@@ -1,0 +1,9 @@
+NEXUS V8 staging source — 2026-12-13
+PASS 48/48 Node unit tests (40 inherited, 8 new native message-policy tests).
+PASS 6/6 Python SQLite tests (inherited).
+PASS 12/12 Java host runtime policy checks.
+PASS 8/8 C++ prefix policy checks (UBSan).
+TOTAL: 74/74 host checks. These do not execute Android JNI or a GGUF model.
+PASS JS syntax, Python compilation, HTML assembly, Android XML parse, workflow YAML parse, package/bridge identity and source archive integrity checks.
+Upstream pinned commit exists (web verification); git fetch in runtime failed DNS. SDK, NDK, Gradle not available. NOT RUN Android build/signature verification, device UI, import 2GB model, real inference, streaming/cancellation on device, network isolation on device, remote CI. Source only; no APK generated. No GitHub repo modified. No billing or deployment performed.
+ZIP SHA-256: 4e433d5e646d1ca5ad59d323b615fa64c705cd81ec27a04afb52d728b012cad9
