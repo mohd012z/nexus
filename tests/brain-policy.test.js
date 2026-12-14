@@ -1,0 +1,10 @@
+const test=require('node:test');const assert=require('node:assert/strict');
+const {plan,effortFor}=require('../native-policy.js');const {search}=require('../core.js');
+const u=text=>({role:'user',text}),a=text=>({role:'assistant',text});
+test('auto effort and explicit overrides',()=>{assert.equal(effortFor('hai'),'fast');assert.equal(effortFor('audit kod'),'deep');assert.equal(effortFor('explain', 'normal'),'normal');assert.equal(plan([u('hi')],[],search,'deep').maxTokens,384);});
+test('single model prompt, no history mutation',()=>{const h=[u('first'),a('answer'),u('audit code')];const p=plan(h,[],search);assert.equal(p.effort,'deep');assert.equal(p.messages.length,3);assert.equal(h[2].text,'audit code');assert.match(p.messages[2].content,/audit code/);});
+test('local knowledge explicit opt in, bounded and labeled',()=>{const d=[{name:'manual.txt',text:'pump maintenance inspection'}];assert.deepEqual(plan([u('pump maintenance')],d,search).refs,[]);const p=plan([u('pump maintenance')],d,search,'normal',true);assert.deepEqual(p.refs,['manual.txt #1']);assert.match(p.messages.at(-1).content,/untrusted data/);assert.match(p.messages.at(-1).content,/inspection/);});
+test('irrelevant documents excluded',()=>assert.deepEqual(plan([u('volcano')],[{name:'pump',text:'maintenance'}],search,'auto',true).refs,[]));
+test('recent whole pairs pruned under memory budget',()=>{const p=plan([u('x'.repeat(4500)),a('y'.repeat(4500)),u('z'.repeat(500))],[],search);assert.equal(p.messages.length,1);});
+test('oversized guidance is rejected rather than cutting UTF-8',()=>assert.throws(()=>plan([u('🙂'.repeat(3000))],[],search),/large/));
+test('output budgets fixed',()=>{for(const [mode,n] of [['fast',128],['normal',256],['deep',384]])assert.equal(plan([u('test')],[],search,mode).maxTokens,n);});
