@@ -14,6 +14,10 @@ final class ArtifactInspector {
         if(h.length>=4 && h[0]=='G' && h[1]=='G' && h[2]=='U' && h[3]=='F') return "GGUF";
         if(h.length>=4 && h[0]=='P' && h[1]=='K' && ((h[2]==3&&h[3]==4)||(h[2]==5&&h[3]==6))) return "ZIP";
         if(h.length>=2 && h[0]=='M' && h[1]=='Z') return "MZ (PE candidate)";
+        if(h.length>=8 && (h[0]&255)==137 && h[1]=='P' && h[2]=='N' && h[3]=='G' && h[4]==13 && h[5]==10 && h[6]==26 && h[7]==10) return "PNG";
+        if(h.length>=3 && (h[0]&255)==255 && (h[1]&255)==216 && (h[2]&255)==255) return "JPEG";
+        if(h.length>=12 && h[0]=='R' && h[1]=='I' && h[2]=='F' && h[3]=='F' && h[8]=='W' && h[9]=='E' && h[10]=='B' && h[11]=='P') return "WebP";
+        if(h.length>=5 && h[0]=='%' && h[1]=='P' && h[2]=='D' && h[3]=='F' && h[4]=='-') return "PDF";
         return "Unknown";
     }
     static String inspect(InputStream source, java.util.function.BooleanSupplier cancelled) throws Exception {
