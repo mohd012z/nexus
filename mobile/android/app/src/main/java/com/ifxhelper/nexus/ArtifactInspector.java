@@ -26,7 +26,8 @@ final class ArtifactInspector {
             StringBuilder hex=new StringBuilder();for(byte b:sha.digest())hex.append(String.format(Locale.ROOT,"%02x",b&255));
             StringBuilder report=new StringBuilder("READ-ONLY ARTIFACT TRIAGE\nFormat: "+kind+"\nBytes: "+size+"\nSHA-256: "+hex);
             if(kind.equals("ELF")&&header.length>=20){int endian=header[5]&255;int machine=endian==1?(header[18]&255)|((header[19]&255)<<8):((header[18]&255)<<8)|(header[19]&255);report.append("\nELF class: ").append(header[4]&255).append("\nMachine ID: ").append(machine);}
-            report.append("\nScope: header and full-file hash only; no decompilation or execution.");
+            if(kind.equals("DEX")&&header.length>=64){java.nio.ByteBuffer b=java.nio.ByteBuffer.wrap(header).order(java.nio.ByteOrder.LITTLE_ENDIAN);report.append("\nDEX declared file bytes: ").append(Integer.toUnsignedLong(b.getInt(32))).append("\nDEX header bytes: ").append(Integer.toUnsignedLong(b.getInt(36))).append("\nDEX endian tag: ").append(Integer.toHexString(b.getInt(40))).append("\nDEX declared string count: ").append(Integer.toUnsignedLong(b.getInt(56)));}
+            report.append("\nScope: header metadata and full-file hash only; no decompilation or execution.");
             return report.toString();
         }
     }
