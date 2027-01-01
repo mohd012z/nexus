@@ -25,6 +25,8 @@ public class RuntimePolicyTest {
         check("short packet",rejects(new byte[]{1,2,3}));
         check("GGUF magic",RuntimePolicy.ggufMagic(RuntimePolicy.utf8("GGUF"))&&!RuntimePolicy.ggufMagic(RuntimePolicy.utf8("NOPE")));
         check("memory admission",RuntimePolicy.modelFits(1L<<30,3L<<30)&&!RuntimePolicy.modelFits(3L<<30,3L<<30)&&!RuntimePolicy.modelFits(0,3L<<30));
+        check("disk admission adaptive",RuntimePolicy.canStore(6L<<30,8L<<30)&&!RuntimePolicy.canStore(8L<<30,8L<<30));
+        check("RAM admission adaptive",RuntimePolicy.modelFits(6L<<30,8L<<30)&&!RuntimePolicy.modelFits(8L<<30,8L<<30));
         System.out.println(passed+"/"+passed+" host policy checks passed");
     }
 }

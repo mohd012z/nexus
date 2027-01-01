@@ -1,0 +1,9 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {routeIntent}=require('../native-policy.js');
+test('auto uses selected model even before weights are loaded',()=>assert.equal(routeIntent('auto','website nexus',{available:true,ready:false,model:'installed.gguf'}),'local'));
+test('auto uses deterministic slash commands without loading model',()=>assert.equal(routeIntent('auto','/calc 2+2',{available:true,ready:false,model:'installed.gguf'}),'skill'));
+test('auto without selected model asks for model rather than pretending inference',()=>assert.equal(routeIntent('auto','hello',{available:true,ready:false,model:''}),'missing'));
+test('explicit offline remains offline even with loaded model',()=>assert.equal(routeIntent('offline','hello',{available:true,ready:true,model:'a.gguf'}),'skill'));
+test('explicit local never silently falls back on native engine failure',()=>assert.equal(routeIntent('local','hello',{available:false,ready:false,model:'a.gguf'}),'unavailable'));
+test('loaded model uses native inference',()=>assert.equal(routeIntent('auto','hello',{available:true,ready:true,model:'a.gguf'}),'local'));
