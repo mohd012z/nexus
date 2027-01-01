@@ -7,10 +7,10 @@ import java.nio.charset.CharacterCodingException;
 
 /** Bounded Android text-chat adapter. Does not authorize tools or claim factual verification. */
 final class RuntimePolicy {
-    static final int CONTEXT = 4096, OUTPUT = 384, MAX_INPUT_BYTES = 12000;
+    static final int CONTEXT = 4096, OUTPUT = 0, MAX_INPUT_BYTES = 12000;
     static final long MAX_MODEL_BYTES = 5L * 1024 * 1024 * 1024;
     static final String SYSTEM = "You are NEXUS, an offline assistant. Reply in the user's language (Malay Malaysia for Malay). " +
-        "Be concise but finish your sentences. Use prior context. Distinguish facts from uncertainty. " +
+        "Match the user's requested level of detail and finish your sentences. Use prior context. Distinguish facts from uncertainty. " +
         "Do not claim tool access, file reading or tests you did not perform. No network or executable tools.";
     static byte[] utf8(String s) { return s.getBytes(StandardCharsets.UTF_8); }
     static String strict(byte[] b, int offset) throws CharacterCodingException {
@@ -18,9 +18,9 @@ final class RuntimePolicy {
     }
     record Result(String text, int inputTokens, int generated, boolean limited) {}
     static Result decode(byte[] result) throws CharacterCodingException {
-        if (result == null || result.length < 12 || result.length > 65548) throw new IllegalArgumentException("INVALID_RESULT");
+        if (result == null || result.length < 12) throw new IllegalArgumentException("INVALID_RESULT");
         ByteBuffer b = ByteBuffer.wrap(result); int input=b.getInt(), output=b.getInt(), finish=b.getInt();
-        if (input <= 0 || input >= CONTEXT || output < 0 || output > OUTPUT || input+output >= CONTEXT || (finish != 0 && finish != 1)) throw new IllegalArgumentException("INVALID_COUNTERS");
+        if (input <= 0 || input >= CONTEXT || output < 0 || output >= CONTEXT-input || (finish != 0 && finish != 1)) throw new IllegalArgumentException("INVALID_COUNTERS");
         String s=strict(result,12).strip();
         if (s.isEmpty() || s.codePoints().noneMatch(Character::isLetterOrDigit)) throw new IllegalArgumentException("EMPTY_OUTPUT");
         return new Result(s,input,output,finish==1);

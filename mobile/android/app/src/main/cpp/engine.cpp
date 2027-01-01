@@ -3,11 +3,13 @@
 #include "chat.h"
 #include "common.h"
 #include "prefix_policy.hpp"
+#include "generation_budget.hpp"
 #include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <limits>
 #include <mutex>
 #include <stdexcept>
 #include <string>
@@ -61,7 +63,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_ifxhelper_nexus_NativeEngine_load(JNI
 extern "C" JNIEXPORT jbyteArray JNICALL Java_com_ifxhelper_nexus_NativeEngine_generate(JNIEnv* env,jclass,jobjectArray messages,jint max_tokens,jboolean probe){
     std::lock_guard<std::mutex> lock(engine_lock);
     try{
-        ready();check(ctx&&model&&templates,"MODEL_NOT_LOADED");check(messages!=nullptr&&max_tokens>=1&&max_tokens<=384,"BAD_REQUEST");
+        ready();check(ctx&&model&&templates,"MODEL_NOT_LOADED");check(messages!=nullptr&&max_tokens>=0,"BAD_REQUEST");
         auto count=env->GetArrayLength(messages);check(count>=2&&count<=10&&count%2==0,"BAD_MESSAGES");
         common_chat_templates_inputs inputs;inputs.use_jinja=true;inputs.enable_thinking=false;inputs.add_generation_prompt=true;
         size_t total=0;
@@ -70,7 +72,8 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_com_ifxhelper_nexus_NativeEngine_ge
         // Same whole-prompt tokenization approach as the upstream text server; no tool execution.
         auto tokens=common_tokenize(ctx.get(),prompt,true,true);
         auto context=std::min<uint32_t>(4096,llama_n_ctx(ctx.get()));
-        check(!tokens.empty()&&tokens.size()+size_t(max_tokens)+1<=context,"CONTEXT_LIMIT");ready();
+        const auto generation_limit=msa::generation_budget(tokens.size(),context,max_tokens);
+        check(generation_limit>0,"CONTEXT_LIMIT");ready();
         auto memory=llama_get_memory(ctx.get());check(memory!=nullptr,"MEMORY_UNAVAILABLE");
         // Reuse only full-attention, non-recurrent models. Hybrid and SWA models
         // require separate correctness tests before partial memory removal.
@@ -88,14 +91,15 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_com_ifxhelper_nexus_NativeEngine_ge
         // Greedy baseline is intentionally deterministic; quality must be measured, not assumed.
         const auto* vocab=llama_model_get_vocab(model.get());check(vocab!=nullptr,"VOCAB_FAILED");
         std::string output;int generated=0,finish=1;
-        for(int i=0;i<max_tokens;++i){ready();auto token=llama_sampler_sample(sampler.get(),ctx.get(),-1);if(llama_vocab_is_eog(vocab,token)){finish=0;break;}
-            output+=common_token_to_piece(vocab,token,false);++generated;check(output.size()<=65536,"OUTPUT_LIMIT");
+        for(int i=0;i<generation_limit;++i){ready();auto token=llama_sampler_sample(sampler.get(),ctx.get(),-1);if(llama_vocab_is_eog(vocab,token)){finish=0;break;}
+            output+=common_token_to_piece(vocab,token,false);++generated;
             bool stop=false;size_t end=output.size();for(auto& s:formatted.additional_stops){if(!s.empty()){auto at=output.find(s);if(at!=std::string::npos){end=std::min(end,at);stop=true;}}}
             if(stop){output.resize(end);finish=0;cached.clear();break;}
             if(!probe){size_t safe=output.size();for(const auto& s:formatted.additional_stops){for(size_t n=1;n<s.size()&&n<=output.size();++n){if(output.compare(output.size()-n,n,s,0,n)==0)safe=std::min(safe,output.size()-n);}}publish(output.substr(0,safe));}
-            if(i+1<max_tokens){decode(&token,1,int(tokens.size())+i,true);if(eligible)cached.push_back(token);}
+            if(i+1<generation_limit){decode(&token,1,int(tokens.size())+i,true);if(eligible)cached.push_back(token);}
         }
         ready();if(!probe)publish(output);std::string packet;append32(packet,uint32_t(tokens.size()));append32(packet,uint32_t(generated));append32(packet,uint32_t(finish));packet+=output;
+        check(packet.size()<=static_cast<size_t>(std::numeric_limits<jsize>::max()),"RESULT_ALLOCATION_FAILED");
         auto result=env->NewByteArray(static_cast<jsize>(packet.size()));check(result!=nullptr,"RESULT_ALLOCATION_FAILED");env->SetByteArrayRegion(result,0,static_cast<jsize>(packet.size()),reinterpret_cast<const jbyte*>(packet.data()));return result;
     }catch(const std::runtime_error& e){invalidate_memory();const std::string code=e.what();raise(env,code=="CONTEXT_LIMIT"?"CONTEXT_LIMIT":aborted(nullptr)?"CANCELLED_OR_TIMEOUT":"INFERENCE_FAILED");return nullptr;}
     catch(...){invalidate_memory();raise(env,"INFERENCE_FAILED");return nullptr;}

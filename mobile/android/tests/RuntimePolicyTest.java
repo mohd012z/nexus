@@ -16,6 +16,10 @@ public class RuntimePolicyTest {
         check("invalid UTF8 rejected",rejects(packet(40,2,0,new byte[]{(byte)0xc3,0x28})));
         check("empty output rejected",rejects(packet(40,2,0,RuntimePolicy.utf8("..."))));
         check("output limit retained",RuntimePolicy.decode(packet(40,384,1,RuntimePolicy.utf8("Jawapan separa"))).limited());
+        check("adaptive token output",RuntimePolicy.decode(packet(600,3495,1,RuntimePolicy.utf8("Jawapan panjang"))).generated()==3495);
+        String longText="abc ".repeat(18000)+"end";
+        check("no fixed byte cap",RuntimePolicy.decode(packet(100,1000,0,RuntimePolicy.utf8(longText))).text().equals(longText));
+        check("counter overflow rejected",rejects(packet(40,Integer.MAX_VALUE,0,RuntimePolicy.utf8("OK"))));
         check("invalid token count",rejects(packet(4095,5,0,RuntimePolicy.utf8("OK"))));
         check("invalid completion state",rejects(packet(40,2,7,RuntimePolicy.utf8("OK"))));
         check("short packet",rejects(new byte[]{1,2,3}));

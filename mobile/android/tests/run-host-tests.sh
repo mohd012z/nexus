@@ -8,3 +8,6 @@ java -cp "$tmp" com.ifxhelper.nexus.RuntimePolicyTest
 
 c++ -std=c++17 -Wall -Wextra -Werror -fsanitize=undefined -I app/src/main/cpp tests/prefix_test.cpp -o "$tmp/prefix-test"
 "$tmp/prefix-test"
+
+c++ -std=c++17 -Wall -Wextra -Werror -fsanitize=undefined -I app/src/main/cpp tests/generation_budget.cpp -o "$tmp/generation-budget-test"
+"$tmp/generation-budget-test"

@@ -27,7 +27,7 @@ function tick(){try{const s=read();const before=lastState;lastState=s;const busy
  if(pending.kind==='chat'&&s.busy&&s.preview&&s.preview!==lastPreview){lastPreview=s.preview;if(pending.first===null){pending.first=performance.now()-pending.started;status('Streaming · first text '+(pending.first/1000).toFixed(1)+'s');}showPreview(s.preview);}
  if(!s.busy){const completed=pending,kind=completed.kind,seconds=Math.max(.001,(performance.now()-completed.started)/1000);pending=null;active=null;$('nativePreview')?.remove();
  if(kind==='chat'){if(s.error||!s.result){add({role:'assistant',skill:'assistant',mode:'native-error',text:s.error||'No response returned'});audit('chat.native.error',s.error);status(s.detail||'Operation ended');}
- else{add({role:'assistant',skill:'assistant',mode:'native-llm',text:s.result+(s.limited?'\n[Output limit reached]':'')});audit('chat.native.complete',s.inputTokens+'/'+s.generated+' tokens');status((s.generated||0)+' tokens · '+seconds.toFixed(1)+'s · '+((s.generated||0)/seconds).toFixed(1)+' tok/s overall'+(completed.first===null?'':' · first '+(completed.first/1000).toFixed(1)+'s'));}}
+ else{add({role:'assistant',skill:'assistant',mode:'native-llm',text:s.result+(s.limited?'\n[Context window reached; this answer may be incomplete]':'')});audit('chat.native.complete',s.inputTokens+'/'+s.generated+' tokens');status((s.generated||0)+' tokens · '+seconds.toFixed(1)+'s · '+((s.generated||0)/seconds).toFixed(1)+' tok/s overall'+(completed.first===null?'':' · first '+(completed.first/1000).toFixed(1)+'s'));}}
  else {if(kind==='test'&&!s.error&&s.verified)setNativeMode('local');status(s.detail||'Operation ended');}
  }
  }
